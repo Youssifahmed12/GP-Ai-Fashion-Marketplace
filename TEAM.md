@@ -4,3 +4,4 @@ Add one line for yourself in your Day 1 "hello" pull request:
 `- Name: laptop (OS, RAM, GPU)`
 
 - youssif: team leader
+- Sandy: laptop (Windows 11, 16 GB RAM, RTX 3060 Laptop 6 GB)
