@@ -1,34 +1,84 @@
-# Catalog
+# Catalog: the marketplace products in PostgreSQL
 
-The marketplace product table (PostgreSQL + pgvector) and the loader for the Kaggle dataset.
+Rawan: database (`schema.sql`, `db.py`, `cli.py`). Sandy: reading the Kaggle data (`kaggle.py`).
 
 ## The product dict
 
-One product, passed from the loader (Sandy) to the database (Rawan).
+The one thing that passes from `kaggle.read_styles()` to `db.upsert_products()`.
+Hannah and Nouran use the same names.
 
-| Field | Type | Can be None? | Comes from |
+| Field | Type | Can be None? | Example |
 |---|---|---|---|
-| id | int | No | Kaggle `id` |
-| name | str | No | `productDisplayName` |
-| brand | str | No | invented, one of 6 demo brands, stable per id |
-| gender | str | No | `gender` |
-| item_type | str | No | mapped from `subCategory` / `articleType` (Polyvore types) |
-| article_type | str | No | `articleType` |
-| color | str | No | `baseColour` |
-| usage | str | Yes | `usage` ("NA" or empty becomes None) |
-| season | str | Yes | `season` (empty becomes None) |
-| price_egp | int | No | invented, range per article type, stable per id |
-| in_stock | bool | No | always True for Kaggle products |
-| image_path | str | Yes | `images/<id>.jpg`, only if the file exists |
+| `id` | int | no | `39386` |
+| `name` | str | no | `"Peter England Men Party Blue Jeans"` |
+| `brand` | str | no | `"Sahara Step"` |
+| `gender` | str | no | `"Men"` (Men, Women, Unisex, Boys, Girls) |
+| `item_type` | str | no | `"bottoms"` (one of the 11 types below) |
+| `article_type` | str | no | `"Jeans"` |
+| `color` | str | no | `"Blue"` |
+| `usage` | str | yes (54 products) | `"Casual"` |
+| `season` | str | yes (21 products) | `"Summer"` |
+| `price_egp` | int | no | `1790` |
+| `in_stock` | bool | no | `True` |
+| `image_path` | str | yes (5 products) | `"images/39386.jpg"` (relative to the Kaggle folder) |
 
-## Which rows are loaded
+## Reading the Kaggle data (`kaggle.py`)
 
-Only `masterCategory` = Apparel, Accessories or Footwear (about 41,890 rows).
-Personal Care, Free Items, Sporting Goods and Home are skipped, and so are broken lines.
+Source: Kaggle "Fashion Product Images (Small)", unzipped so that
+`data/fashion_product_images/styles.csv` and `data/fashion_product_images/images/` exist.
 
-## item_type values
+```python
+from catalog.kaggle import read_styles
+for product in read_styles("data/fashion_product_images"):
+    ...
+```
 
+### Which rows are kept
 
+`styles.csv` has 44,446 products. `read_styles` keeps **41,890**:
 
-## Brands and prices
+- **Broken lines are skipped (22).** Some names contain a comma, so the line has 11 or 12 values instead of 10.
+- **Only fashion is kept.** `masterCategory` must be Apparel, Accessories or Footwear.
+  Personal Care, Free Items, Sporting Goods and Home are skipped (2,534).
+- `""` and `"NA"` become `None`. `image_path` is set only when `images/<id>.jpg` exists.
 
+### Item types
+
+Our 11 item types are Polyvore's, so the recommendation model understands catalog products:
+`tops, bottoms, all-body, outerwear, shoes, bags, accessories, jewellery, hats, scarves, sunglasses`.
+
+The type is decided in this order (the first rule that matches wins):
+
+1. **articleType exceptions:** Jackets, Blazers, Coats, Rain Jacket, Nehru Jackets, Waistcoat, Shrug → outerwear.
+   Dresses, Jumpsuit, Rompers, Lehenga Choli, Suits, Tracksuits, Night suits, Nightdress, Baby Dolls, Robes → all-body.
+   Briefs, Boxers, Trunk, Shapewear, Lounge Pants, Lounge Shorts, Shorts → bottoms.
+   Dupatta → scarves. Belts, Suspenders → accessories. Messenger Bag → bags.
+2. **subCategory:** Topwear, Innerwear, Loungewear → tops. Bottomwear → bottoms. Dress, Saree, Apparel Set → all-body.
+   Shoes, Sandal, Flip Flops → shoes. Bags → bags. Eyewear → sunglasses. Jewellery → jewellery.
+   Headwear → hats. Scarves, Stoles, Mufflers → scarves. Socks → accessories.
+3. **Fallback on masterCategory:** Apparel → tops, Footwear → shoes, Accessories → accessories
+   (watches, wallets, ties, belts, cufflinks, gloves...).
+
+Result on the full data: tops 15,675, shoes 9,219, accessories 5,573, bottoms 3,812, bags 3,065,
+all-body 1,429, jewellery 1,079, sunglasses 1,073, scarves 362, outerwear 310, hats 293.
+
+### Brands and prices (invented: the data has none)
+
+Both are decided **only from the product id**, so the same product always gets the same brand
+and price on every run and every laptop.
+
+- **Brand:** 6 invented demo brands (not real companies): Nile Threads, Delta Denim, Sahara Step,
+  Luxor Lane, Alex Atelier, Siwa Studio. `brand = BRANDS[id % 6]` (about 7,000 products each).
+- **Price (EGP):** a believable range per article type in `ARTICLE_TYPE_PRICES`
+  (for example Tshirts 350–900, Jeans 800–2,000, Watches 1,200–6,000); article types not listed
+  use a default range per item type in `ITEM_TYPE_PRICES`. The price is
+  `random.Random(id).randrange(low, high + 1, 10)`: a "random" number seeded with the id,
+  so it never changes. We don't use `hash()`, which changes on every run for text.
+  All prices are between 80 and 6,000 EGP and end in 0.
+
+### Check it
+
+```
+python src/catalog/kaggle.py               # prints the counts above
+python -m unittest discover -s tests       # tests/test_kaggle.py uses a 6-row fake CSV, no database
+```
