@@ -1,13 +1,16 @@
 """Tests for catalog.kaggle
-They read the 6-row fake styles.csv in tests/fixtures/kaggle/:
+They read the 8-row fake styles.csv in tests/fixtures/kaggle/:
 101 shirt, 102 jacket (empty season), 103 jeans (usage NA, no photo),
-104 sports shoes, 105 deodorant (not fashion), 106 broken line (comma in name).
+104 sports shoes, 105 deodorant (not fashion), 106 broken line (comma in name),
+107 jeans with colour NA but "Black" in the name, 108 jeans with colour NA and
+no colour in the name (skipped: the database needs a colour).
 """
 import unittest
 from pathlib import Path
 
 from catalog.kaggle import (ARTICLE_TYPE_PRICES, BRANDS, ITEM_TYPE_PRICES,
-                            ITEM_TYPES, item_type, read_styles)
+                            ITEM_TYPES, colour_from_name, item_type,
+                            read_styles)
 
 FIXTURE = Path(__file__).parent / "fixtures" / "kaggle"
 
@@ -20,10 +23,10 @@ class ReadStylesTest(unittest.TestCase):
         self.products = list(read_styles(FIXTURE))
         self.by_id = {p["id"]: p for p in self.products}
 
-    def test_keeps_only_the_four_good_fashion_rows(self):
-        # 105 is Personal Care and 106 is a broken line: both skipped.
-        self.assertEqual(len(self.products), 4)
-        self.assertEqual(set(self.by_id), {101, 102, 103, 104})
+    def test_keeps_only_the_good_fashion_rows(self):
+        # 105 is Personal Care, 106 is a broken line, 108 has no colour: skipped.
+        self.assertEqual(len(self.products), 5)
+        self.assertEqual(set(self.by_id), {101, 102, 103, 104, 107})
 
     def test_every_product_has_exactly_the_agreed_fields(self):
         for product in self.products:
@@ -39,6 +42,12 @@ class ReadStylesTest(unittest.TestCase):
         self.assertIsNone(self.by_id[102]["season"])   # empty in the CSV
         self.assertIsNone(self.by_id[103]["usage"])    # "NA" in the CSV
         self.assertEqual(self.by_id[101]["season"], "Fall")
+
+    def test_missing_colour_is_taken_from_the_name(self):
+        self.assertEqual(self.by_id[107]["color"], "Black")   # NA in the CSV
+        self.assertEqual(self.by_id[101]["color"], "Navy Blue")  # from the column
+        for product in self.products:
+            self.assertIsNotNone(product["color"])           # the database needs one
 
     def test_image_path_only_when_the_photo_exists(self):
         self.assertEqual(self.by_id[101]["image_path"], "images/101.jpg")
@@ -61,6 +70,21 @@ class ReadStylesTest(unittest.TestCase):
                          or ITEM_TYPE_PRICES[product["item_type"]])
             self.assertTrue(low <= product["price_egp"] <= high)
             self.assertEqual(product["price_egp"] % 10, 0)
+
+
+class ColourFromNameTest(unittest.TestCase):
+    def test_finds_the_colour_word(self):
+        self.assertEqual(colour_from_name("Wrangler Men Blue Texas Jeans"), "Blue")
+
+    def test_longer_colour_wins(self):
+        self.assertEqual(colour_from_name("Men Navy Blue Shirt"), "Navy Blue")
+        self.assertEqual(colour_from_name("Women Off White Kurta"), "Off White")
+
+    def test_whole_words_only(self):
+        self.assertIsNone(colour_from_name("Men Tank Top"))   # "Tan" is not a colour here
+
+    def test_no_colour(self):
+        self.assertIsNone(colour_from_name("Men Texas Jeans"))
 
 
 class ItemTypeTest(unittest.TestCase):

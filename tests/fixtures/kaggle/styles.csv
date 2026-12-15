@@ -5,3 +5,5 @@ id,gender,masterCategory,subCategory,articleType,baseColour,season,year,usage,pr
 104,Women,Footwear,Shoes,Sports Shoes,White,Summer,2016,Sports,Test Women White Sports Shoes
 105,Men,Personal Care,Fragrance,Deodorant,White,Spring,2017,Casual,Test Men Deodorant
 106,Men,Apparel,Topwear,Tshirts,White,Summer,2011,Casual,Test Men Yes, its a White T-shirt
+107,Men,Apparel,Bottomwear,Jeans,NA,Fall,2016,Casual,Test Men Black Texas Jeans
+108,Men,Apparel,Bottomwear,Jeans,NA,Fall,2016,Casual,Test Men Texas Jeans
