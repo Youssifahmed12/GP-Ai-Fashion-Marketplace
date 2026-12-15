@@ -1,4 +1,6 @@
+"""Read the Kaggle Fashion Product Images (Small) dataset into product dicts."""
 import csv
+import re
 import random
 from pathlib import Path
 
@@ -73,6 +75,7 @@ def item_type(master_category, sub_category, article_type):
 # =================Brands and prices=========================
 # The Kaggle data has no brands or prices, so we invent believable demo ones.
 # Rule: everything is decided from the product id, so the same product always
+# gets the same brand and price on every run and every laptop.
 
 # 6 invented demo brands 
 BRANDS = ["Nile Threads", "Delta Denim", "Sahara Step", "Luxor Lane",
@@ -117,6 +120,33 @@ def demo_price(product_id, article_type, kind):
     low, high = ARTICLE_TYPE_PRICES.get(article_type) or ITEM_TYPE_PRICES[kind]
     return random.Random(product_id).randrange(low, high + 1, 10)
 
+# --- Colours -------------------------------------------------------------------
+# Every colour that appears in styles.csv. A few products have "NA" as colour
+# (for example "Wrangler Men Blue Texas Jeans"), so we look for one of these
+# words in the product name instead.
+KNOWN_COLOURS = [
+    "Beige", "Black", "Blue", "Bronze", "Brown", "Burgundy", "Charcoal",
+    "Coffee Brown", "Copper", "Cream", "Fluorescent Green", "Gold", "Green",
+    "Grey", "Grey Melange", "Khaki", "Lavender", "Lime Green", "Magenta",
+    "Maroon", "Mauve", "Metallic", "Multi", "Mushroom Brown", "Mustard",
+    "Navy Blue", "Nude", "Off White", "Olive", "Orange", "Peach", "Pink",
+    "Purple", "Red", "Rose", "Rust", "Sea Green", "Silver", "Skin", "Steel",
+    "Tan", "Taupe", "Teal", "Turquoise Blue", "White", "Yellow",
+]
+
+
+def colour_from_name(name):
+    """Return the first known colour written in the name, or None.
+
+    Longer colours are tried first, so "Navy Blue Shirt" gives "Navy Blue",
+    not "Blue". Whole words only, so "Tank" does not match "Tan".
+    """
+    for colour in sorted(KNOWN_COLOURS, key=len, reverse=True):
+        if re.search(rf"\b{re.escape(colour)}\b", name, re.IGNORECASE):
+            return colour
+    return None
+
+
 def clean(value):
     value = value.strip()
     return None if value in EMPTY_VALUES else value
@@ -143,6 +173,12 @@ def read_styles(folder):
             if master_category not in FASHION_CATEGORIES:
                 continue
 
+            # Colour: from the colour column, else from the name. The database
+            # needs a colour, so a product with neither is skipped.
+            color = clean(colour) or colour_from_name(name)
+            if color is None:
+                continue
+
             pid = int(product_id)
             article = article_type.strip()
             kind = item_type(master_category.strip(), sub_category.strip(), article)
@@ -154,7 +190,7 @@ def read_styles(folder):
                 "gender": gender.strip(),
                 "item_type": kind,
                 "article_type": article,
-                "color": clean(colour),
+                "color": color,
                 "usage": clean(usage),
                 "season": clean(season),
                 "price_egp": demo_price(pid, article, kind),
@@ -172,7 +208,8 @@ if __name__ == "__main__":
     print("39403 image_path:", by_id[39403]["image_path"])
     print("No season:", sum(p["season"] is None for p in products),
           "| no usage:", sum(p["usage"] is None for p in products),
-          "| no photo:", sum(p["image_path"] is None for p in products))
+          "| no photo:", sum(p["image_path"] is None for p in products),
+          "| no colour:", sum(p["color"] is None for p in products))
     from collections import Counter
     print("Item types:", Counter(p["item_type"] for p in products).most_common())
     print("Brands:", Counter(p["brand"] for p in products).most_common())

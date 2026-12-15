@@ -15,7 +15,7 @@ Hannah and Nouran use the same names.
 | `gender` | str | no | `"Men"` (Men, Women, Unisex, Boys, Girls) |
 | `item_type` | str | no | `"bottoms"` (one of the 11 types below) |
 | `article_type` | str | no | `"Jeans"` |
-| `color` | str | no | `"Blue"` |
+| `color` | str | no (taken from the name when the CSV says `NA`) | `"Blue"` |
 | `usage` | str | yes (54 products) | `"Casual"` |
 | `season` | str | yes (21 products) | `"Summer"` |
 | `price_egp` | int | no | `1790` |
@@ -41,6 +41,10 @@ for product in read_styles("data/fashion_product_images"):
 - **Only fashion is kept.** `masterCategory` must be Apparel, Accessories or Footwear.
   Personal Care, Free Items, Sporting Goods and Home are skipped (2,534).
 - `""` and `"NA"` become `None`. `image_path` is set only when `images/<id>.jpg` exists.
+- **Colour is never empty**, because the database needs it. When `baseColour` is `NA`
+  (6 Wrangler jeans), `colour_from_name` finds the colour written in the product name
+  ("Wrangler Men Blue Texas Jeans" → Blue), trying longer colours first ("Navy Blue" before "Blue").
+  A product with no colour in either place would be skipped (none in the real data).
 
 ### Item types
 
@@ -50,7 +54,7 @@ Our 11 item types are Polyvore's, so the recommendation model understands catalo
 The type is decided in this order (the first rule that matches wins):
 
 1. **articleType exceptions:** Jackets, Blazers, Coats, Rain Jacket, Nehru Jackets, Waistcoat, Shrug → outerwear.
-   Dresses, Jumpsuit, Rompers, Lehenga Choli, Suits, Tracksuits, Night suits, Nightdress, Baby Dolls, Robes → all-body.
+   Dresses, Jumpsuit, Rompers, Lehenga Choli, Suits, Tracksuits, Night suits, Nightdress, Baby Dolls, Bath Robe, Robe → all-body.
    Briefs, Boxers, Trunk, Shapewear, Lounge Pants, Lounge Shorts, Shorts → bottoms.
    Dupatta → scarves. Belts, Suspenders → accessories. Messenger Bag → bags.
 2. **subCategory:** Topwear, Innerwear, Loungewear → tops. Bottomwear → bottoms. Dress, Saree, Apparel Set → all-body.
@@ -76,9 +80,23 @@ and price on every run and every laptop.
   so it never changes. We don't use `hash()`, which changes on every run for text.
   All prices are between 80 and 6,000 EGP and end in 0.
 
-### Check it
+## Loading the database
+
+Docker Desktop must be running (`docker compose up -d`).
+
+```
+python -m catalog.cli init-db                                       # create the tables
+python -m catalog.cli load --kaggle data/fashion_product_images --limit 500   # quick try
+python -m catalog.cli load --kaggle data/fashion_product_images     # everything: 41,890 products
+```
+
+`load` reads with `kaggle.read_styles` and saves with `db.upsert_products` in batches of 500,
+printing progress. Running it again updates the same products instead of adding copies.
+
+## Check it
 
 ```
 python src/catalog/kaggle.py               # prints the counts above
-python -m unittest discover -s tests       # tests/test_kaggle.py uses a 6-row fake CSV, no database
+python -m unittest discover -s tests       # no database needed: test_kaggle.py uses an 8-row fake CSV,
+                                           # test_catalog_cli.py replaces the database with fakes
 ```
