@@ -1,15 +1,8 @@
-"""Read the Kaggle Fashion Product Images (Small) dataset into product dictionary.
-
-read_styles(folder) yields one clean product dict per fashion row of
-<folder>/styles.csv, in the shape agreed with the database side
-(see src/catalog/README.md).
-"""
 import csv
 import random
 from pathlib import Path
 
-# The 3 big groups that are fashion. Everything else (Personal Care,
-# Free Items, Sporting Goods, Home) is not sold by our marketplace.
+# The 3 big groups that are fashion. Everything else (Personal Care, Free Items, Sporting Goods, Home) is not sold by our marketplace.
 FASHION_CATEGORIES = {"Apparel", "Accessories", "Footwear"}
 
 # A good line in styles.csv has exactly 10 values.
@@ -18,8 +11,7 @@ NUM_COLUMNS = 10
 # Values in the CSV that mean "we don't know".
 EMPTY_VALUES = {"", "NA"}
 
-# Our 11 item types are the same as Polyvore's, so the recommendation model
-# (trained on Polyvore outfits) understands every catalog product.
+# Our 11 item types are the same as Polyvore's, so the recommendation model (trained on Polyvore outfits) understands every catalog product.
 ITEM_TYPES = {"tops", "bottoms", "all-body", "outerwear", "shoes", "bags",
               "accessories", "jewellery", "hats", "scarves", "sunglasses"}
 
@@ -31,14 +23,12 @@ SUB_CATEGORY_TYPES = {
     "Dress": "all-body",
     "Saree": "all-body",
     "Apparel Set": "all-body",
-    "Innerwear": "tops",                  # bras, vests; briefs are fixed below
-    "Loungewear and Nightwear": "tops",   # nightdresses, lounge pants fixed below
+    "Innerwear": "tops",                  
+    "Loungewear and Nightwear": "tops",   
     "Socks": "accessories",
-    # Footwear
     "Shoes": "shoes",
     "Sandal": "shoes",
     "Flip Flops": "shoes",
-    # Accessories
     "Bags": "bags",
     "Eyewear": "sunglasses",
     "Jewellery": "jewellery",
@@ -66,8 +56,7 @@ ARTICLE_TYPE_TYPES = {
     "Messenger Bag": "bags",
 }
 
-# Step 3: anything not listed above falls back on its masterCategory
-# (watches, belts, ties, wallets, gloves... become "accessories").
+# Step 3: anything not listed above falls back on its masterCategory (watches, belts, ties, wallets, gloves... become "accessories").
 MASTER_CATEGORY_TYPES = {"Apparel": "tops", "Footwear": "shoes",
                          "Accessories": "accessories"}
 
@@ -81,12 +70,11 @@ def item_type(master_category, sub_category, article_type):
     return MASTER_CATEGORY_TYPES[master_category]
 
 
-# --- Brands and prices ---------------------------------------------------------
+# =================Brands and prices=========================
 # The Kaggle data has no brands or prices, so we invent believable demo ones.
 # Rule: everything is decided from the product id, so the same product always
-# gets the same brand and price on every run and every laptop.
 
-# 6 invented demo brands (not real companies).
+# 6 invented demo brands 
 BRANDS = ["Nile Threads", "Delta Denim", "Sahara Step", "Luxor Lane",
           "Alex Atelier", "Siwa Studio"]
 
@@ -118,29 +106,24 @@ ITEM_TYPE_PRICES = {
 
 
 def demo_brand(product_id):
-    """The same id always gives the same brand."""
+    #The same id always gives the same brand.
     return BRANDS[product_id % len(BRANDS)]
 
 
 def demo_price(product_id, article_type, kind):
-    """A believable EGP price, the same on every run for the same product.
-
-    random.Random(product_id) is a random generator seeded with the id, so it
-    always produces the same "random" number for that id. (Python's hash() on
-    text is different on every run, so we don't use it.)
+    """random.Random(product_id) is a random generator seeded with the id, so it
+    always produces the same "random" number for that id.
     """
     low, high = ARTICLE_TYPE_PRICES.get(article_type) or ITEM_TYPE_PRICES[kind]
     return random.Random(product_id).randrange(low, high + 1, 10)
 
 def clean(value):
-    """Strip spaces; return None when the value is empty or 'NA'."""
     value = value.strip()
     return None if value in EMPTY_VALUES else value
 
 
 def read_styles(folder):
-    """Yield one product dict per fashion row of <folder>/styles.csv.
-
+    """
     Skips broken lines (a comma inside the name gives more than 10 values)
     and rows that are not Apparel, Accessories or Footwear.
     """
