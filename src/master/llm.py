@@ -5,6 +5,7 @@ The key is read from the GEMINI_API_KEY environment variable and never
 written in the code.
 """
 
+import http.client
 import json
 import os
 import time
@@ -125,6 +126,19 @@ class GeminiClient:
                     ) from error
                 raise LLMError(f"Gemini returned {status}: {detail}") from error
             except (TimeoutError, urllib.error.URLError) as error:
+                problems.append(f"{model}: {error}")
+                return None
+            except (ConnectionError, http.client.HTTPException) as error:
+                # The server hung up without answering (for example RemoteDisconnected).
+                # urllib does not wrap this one, and it is usually temporary,
+                # so wait and try the same model again like a busy answer.
+                if attempt < len(WAITS):
+                    self._sleep(WAITS[attempt])
+                    continue
+                problems.append(f"{model}: connection closed ({type(error).__name__})")
+                return None
+            except OSError as error:
+                # Any other network problem, for example an SSL error.
                 problems.append(f"{model}: {error}")
                 return None
         return None

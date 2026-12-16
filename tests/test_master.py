@@ -1,3 +1,4 @@
+import http.client
 import io
 import json
 import os
@@ -137,6 +138,26 @@ class GeminiClientTests(unittest.TestCase):
         )
         self.assertEqual(client.json("s", "m", {}), {"ok": True})
         self.assertIn("m2", opener.calls[1])
+
+    def test_retries_when_the_server_closes_the_connection(self):
+        client, opener, waits = self.make(
+            [
+                http.client.RemoteDisconnected("closed without a response"),
+                FakeResponse(gemini_payload({"ok": True})),
+            ]
+        )
+        self.assertEqual(client.json("s", "m", {}), {"ok": True})
+        self.assertEqual(waits, [2])
+        self.assertIn("m1", opener.calls[1])
+
+    def test_moves_on_when_the_connection_keeps_closing(self):
+        script = [http.client.RemoteDisconnected("closed")] * 3
+        script.append(FakeResponse(gemini_payload({"ok": True})))
+        client, opener, waits = self.make(script)
+        self.assertEqual(client.json("s", "m", {}), {"ok": True})
+        self.assertEqual(waits, [2, 4])
+        self.assertIn("m1", opener.calls[2])
+        self.assertIn("m2", opener.calls[3])
 
     def test_bad_key_stops_at_once_without_retrying(self):
         client, opener, waits = self.make([http_error(400, b"API key not valid")])
